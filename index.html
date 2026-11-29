@@ -390,7 +390,7 @@ function orderCard(o){
     '<span class="pill '+(o.paid?'ok':'wait')+'">'+(o.paid?'Served':'Pending')+'</span>'+
     (o.paid?'<span class="pill pay">'+(o.pay==='cash'?'Cash':'Online')+'</span>':'')+
     (o.paid&&o.final!==o.total?'<span class="pill adj">Amount edited</span>':'')+
-    '<span class="time">'+(o.manual?'Added later':time)+'</span></div><div class="oamt">'+money(o.paid?o.final:o.total)+'</div></div>'+
+    '<span class="time">'+(o.manual?'Added later':time)+'</span></div><div class="oamt">'+rupee(o.paid?o.final:o.total)+'</div></div>'+
     '<p class="oitems">'+esc(itemsText(o))+(o.note?'<br><span class="onote">Note: '+esc(o.note)+'</span>':'')+'</p><div class="oact">'+
     (o.paid?'':'<button class="btn primary" data-act="collect" data-id="'+o.id+'">Collect &amp; serve</button>')+
     '<button class="btn ghost" data-act="edit" data-id="'+o.id+'">Edit</button></div></article>';
@@ -461,7 +461,7 @@ function vSettings(){
   h+='<h2>How to use</h2><div class="panel"><ul class="how">'+
     '<li><b>Order:</b> tap items to add, then Place order. Each day starts again from token #1.</li>'+
     '<li><b>Orders:</b> tap Collect &amp; serve, change the amount if you give a discount, choose Cash or Online.</li>'+
-    '<li><b>Totals:</b> hidden until you tap Show totals and enter the password. They hide again after 1 minute.</li>'+
+    '<li><b>Totals:</b> each order\u2019s amount is always visible. Day totals, cash, online and all-time totals stay hidden until you tap Show totals and enter the password. They hide again after 1 minute.</li>'+
     '<li><b>Edit or delete</b> an order, and all Menu changes, need the password.</li>'+
     '<li><b>Offline:</b> everything works with no internet. Data stays on this phone only.</li></ul></div>';
   h+='<h2>Danger zone</h2><div class="panel"><button class="btn danger big" data-act="resetall">Erase all data</button></div>';
