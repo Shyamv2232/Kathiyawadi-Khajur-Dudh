@@ -110,6 +110,7 @@ nav.tabs button.act{color:var(--maroon);background:var(--saffron-soft)}
 .pill.pay{background:#efe3cf;color:var(--maroon)}
 .pill.adj{background:#e7e2f4;color:#4a3a86}
 .oitems{margin:8px 0 10px;overflow-wrap:anywhere}
+.onote{font-weight:700;color:var(--maroon)}
 .oact{display:flex;gap:8px}
 .oact .btn{min-height:42px;flex:1}
 
@@ -218,7 +219,7 @@ try{localStorage.setItem(KEY+'_t','1');localStorage.removeItem(KEY+'_t');}catch(
 try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();}catch(e){}
 
 /* ---------- state ---------- */
-var tab='order',viewDate=ymd(new Date()),filter='all',repRange='7',cart={},adminUntil=0,tickId=null;
+var tab='order',viewDate=ymd(new Date()),filter='all',repRange='7',cart={},cartNote='',adminUntil=0,tickId=null;
 function isAdmin(){return adminUntil>Date.now();}
 function money(n){return isAdmin()?rupee(n):'₹ ••••';}
 function findOrder(id){for(var i=0;i<S.orders.length;i++)if(S.orders[i].id===id)return S.orders[i];return null;}
@@ -309,6 +310,7 @@ function lockIcon(open){
 }
 function header(){
   return '<header class="top"><div class="brand"><b>કાઠિયાવાડી ખજૂર દૂધ</b><span>Kathiyawadi Khajur Dudh</span></div>'+
+    '<button class="chip" data-act="showqr" aria-label="Show payment QR"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h3M20 17v4"/></svg>QR</button>'+
     '<button class="chip'+(isAdmin()?' on':'')+'" data-act="adminchip" aria-label="Admin lock">'+lockIcon(isAdmin())+
     (isAdmin()?'<span id="chipt">'+leftText()+'</span>':'<span>Admin</span>')+'</button></header>';
 }
@@ -345,7 +347,8 @@ function vOrder(){
     lines.forEach(function(l){
       h+='<div class="line"><span class="nm">'+esc(l.n)+' <small>'+rupee(l.p)+'</small></span><span class="step"><button data-act="cminus" data-id="'+l.id+'" aria-label="Less">−</button><b>'+l.q+'</b><button data-act="cplus" data-id="'+l.id+'" aria-label="More">+</button></span></div>';
     });
-    h+='<div class="total"><span>Total</span><span>'+rupee(tot)+'</span></div>'+
+    h+='<label for="cnote">Note (optional)</label><input id="cnote" type="text" maxlength="60" placeholder="e.g. customer name" value="'+esc(cartNote)+'">'+
+      '<div class="total"><span>Total</span><span>'+rupee(tot)+'</span></div>'+
       '<div class="row"><button class="btn primary" data-act="place">Place order</button><button class="btn accent" data-act="placecollect">Place &amp; collect now</button></div>'+
       '<button class="btn ghost" style="margin-top:10px;width:100%" data-act="clearcart">Clear</button></div>';
   }
@@ -388,7 +391,7 @@ function orderCard(o){
     (o.paid?'<span class="pill pay">'+(o.pay==='cash'?'Cash':'Online')+'</span>':'')+
     (o.paid&&o.final!==o.total?'<span class="pill adj">Amount edited</span>':'')+
     '<span class="time">'+(o.manual?'Added later':time)+'</span></div><div class="oamt">'+money(o.paid?o.final:o.total)+'</div></div>'+
-    '<p class="oitems">'+esc(itemsText(o))+'</p><div class="oact">'+
+    '<p class="oitems">'+esc(itemsText(o))+(o.note?'<br><span class="onote">Note: '+esc(o.note)+'</span>':'')+'</p><div class="oact">'+
     (o.paid?'':'<button class="btn primary" data-act="collect" data-id="'+o.id+'">Collect &amp; serve</button>')+
     '<button class="btn ghost" data-act="edit" data-id="'+o.id+'">Edit</button></div></article>';
   return h;
@@ -448,8 +451,9 @@ function vReports(){
 
 function vSettings(){
   var h=notices()+backupNote()+'<h2>Payment QR</h2><div class="panel">';
-  if(S.qr)h+='<img class="qrimg" src="'+S.qr+'" alt="Payment QR"><div class="row"><button class="btn ghost" data-act="qrupload">Replace QR</button><button class="btn danger" data-act="qrremove">Remove</button></div>';
-  else h+='<p class="sub">No QR added yet. Upload a screenshot or photo of your UPI QR.</p><button class="btn accent big" data-act="qrupload">Upload QR</button>';
+  var qa=isAdmin();
+  if(S.qr)h+='<img class="qrimg" src="'+S.qr+'" alt="Payment QR">'+(qa?'<div class="row"><button class="btn ghost" data-act="qrupload">Replace QR</button><button class="btn danger" data-act="qrremove">Remove</button></div>':'<button class="btn ghost big" data-act="unlock">Unlock Admin to change QR</button>');
+  else h+='<p class="sub">No QR added yet. Upload a screenshot or photo of your UPI QR.</p>'+(qa?'<button class="btn accent big" data-act="qrupload">Upload QR</button>':'<button class="btn ghost big" data-act="unlock">Unlock Admin to add QR</button>');
   h+='</div><h2>Admin password</h2><div class="panel"><button class="btn ghost big" data-act="chpw">Change password</button></div>';
   h+='<h2>Backup</h2><div class="panel"><p class="sub">Last backup: '+(S.lastBackup?new Date(S.lastBackup).toLocaleString('en-IN'):'never')+'</p>'+
     '<div class="row"><button class="btn primary" data-act="backup">Save backup</button><button class="btn ghost" data-act="restore">Restore backup</button></div>'+
@@ -479,22 +483,23 @@ function placeOrder(collect){
   var d=ymd(new Date()),tok=nextToken(d);
   var o={id:uid(),date:d,token:tok,items:lines.map(function(l){return {n:l.n,p:l.p,q:l.q};}),total:0,paid:false,pay:null,final:null,created:Date.now()};
   o.total=sumItems(o.items);
-  S.orders.push(o);save();cart={};
+  if(cartNote.trim())o.note=cartNote.trim();
+  S.orders.push(o);save();cart={};cartNote='';
   toast('Order #'+tok+' placed');render();
   if(collect)openCollect(o.id);
 }
 function openCollect(id){
   var o=findOrder(id);if(!o)return;
   var method=null;
-  modal('<h3>Collect payment · #'+o.token+'</h3><p class="sub">'+esc(itemsText(o))+'</p>'+
+  modal('<h3>Collect payment · #'+o.token+'</h3><p class="sub">'+esc(itemsText(o))+(o.note?' \u00B7 '+esc(o.note):'')+'</p>'+
     '<label for="amtbig">Amount to collect (₹)</label><input id="amtbig" type="number" inputmode="decimal" min="0" step="1" value="'+o.total+'">'+
     '<p class="hint" id="ahint">Menu total '+rupee(o.total)+'. Change the amount if you give a discount.</p>'+
     '<div class="paym"><button data-m="cash">Cash</button><button data-m="online">Online (UPI)</button></div>'+
-    '<div class="qrbox" id="qrbox" hidden></div><p class="err" id="aerr" hidden></p>'+
+    '<p class="err" id="aerr" hidden></p>'+
     '<button class="btn primary big" id="cok" disabled>Choose Cash or Online</button>'+
     '<button class="btn ghost big" style="margin-top:10px" data-x>Cancel</button>',
   function(w){
-    var amt=$('#amtbig',w),hint=$('#ahint',w),box=$('#qrbox',w),ok=$('#cok',w),er=$('#aerr',w);
+    var amt=$('#amtbig',w),hint=$('#ahint',w),ok=$('#cok',w),er=$('#aerr',w);
     function val(){var a=parseFloat(amt.value);return isNaN(a)?NaN:round2(a);}
     function refresh(){
       var a=val();
@@ -502,10 +507,6 @@ function openCollect(id){
         var diff=round2(o.total-a);
         hint.textContent='Menu total '+rupee(o.total)+(diff>0?' · discount '+rupee(diff):diff<0?' · extra '+rupee(-diff):'');
       }
-      if(method==='online'){
-        box.hidden=false;
-        box.innerHTML=S.qr?'<img class="qrimg" src="'+S.qr+'" alt="Payment QR"><div class="qramt">Scan to pay '+(isNaN(a)?'':rupee(a))+'</div>':'<p class="hint">No QR added yet. Add it in Settings.</p>';
-      }else box.hidden=true;
       ok.disabled=!method;
       ok.textContent=method?'Mark served · '+(method==='cash'?'Cash':'Online')+(isNaN(a)?'':' '+rupee(a)):'Choose Cash or Online';
     }
@@ -527,7 +528,10 @@ function openCollect(id){
   });
 }
 function openEdit(id){
-  requireAdmin(function(){
+  var ex=id?findOrder(id):null;
+  var needPw=!ex||ex.paid;
+  function gate(cb,msg){if(needPw)requireAdmin(cb,msg);else cb();}
+  gate(function(){
     var o=id?findOrder(id):null;
     var isNew=!o;
     if(isNew){
@@ -539,6 +543,7 @@ function openEdit(id){
     var opts=S.menu.map(function(m){return '<option value="'+m.id+'">'+esc(m.name)+' · '+rupee(m.price)+'</option>';}).join('');
     modal('<h3>'+(isNew?'Add past order':'Edit order #'+o.token)+'</h3>'+
       '<label for="edate">Date</label><input id="edate" type="date" value="'+o.date+'">'+
+      '<label for="enote">Note (optional)</label><input id="enote" type="text" maxlength="60" value="'+esc(o.note||'')+'">'+
       '<label>Items</label><div id="elines"></div>'+
       '<div class="addrow"><select id="eadd">'+opts+'</select><button class="btn ghost" id="eaddb">Add</button></div>'+
       '<label for="epay">Payment</label><select id="epay"><option value="pending">Pending (not paid)</option><option value="cash">Cash</option><option value="online">Online</option></select>'+
@@ -575,9 +580,10 @@ function openEdit(id){
         if(!items.length){er.textContent='Add at least one item.';er.hidden=false;return;}
         var a=parseFloat(amt.value);
         if(pay.value!=='pending'&&(isNaN(a)||a<0)){er.textContent='Enter a valid amount.';er.hidden=false;return;}
-        requireAdmin(function(){
+        gate(function(){
           var d=$('#edate',w).value||o.date;
           o.items=items;o.total=sumItems(items);
+          var nt=$('#enote',w).value.trim();if(nt)o.note=nt;else delete o.note;
           if(isNew){o.date=d;o.token=nextToken(d,o.id);S.orders.push(o);}
           else if(d!==o.date){o.date=d;o.token=nextToken(d,o.id);}
           if(isNew||d!==ymd(new Date(o.created))){var dp=d.split('-');o.created=new Date(+dp[0],+dp[1]-1,+dp[2],12,0).getTime();o.manual=true;}
@@ -590,7 +596,7 @@ function openEdit(id){
       var del=$('#edel',w);
       if(del)del.addEventListener('click',function(){
         if(!armed){armed=true;del.textContent='Tap again to delete';return;}
-        requireAdmin(function(){
+        gate(function(){
           S.orders=S.orders.filter(function(x){return x.id!==o.id;});
           save();closeModal(w);render();toast('Order deleted');
         });
@@ -733,13 +739,16 @@ document.addEventListener('click',function(e){
   var act=t.getAttribute('data-act'),id=t.getAttribute('data-id');
   if(act==='today')e.preventDefault();
   switch(act){
+    case 'showqr':
+      if(!S.qr){toast('No QR added yet. Admin can add it in Settings.');break;}
+      modal('<h3 style="text-align:center">Scan to pay</h3><img class="qrimg" style="width:min(86vw,360px)" src="'+S.qr+'" alt="Payment QR"><button class="btn ghost big" style="margin-top:10px" data-x>Close</button>');break;
     case 'adminchip':if(isAdmin())lockNow();else askPassword();break;
     case 'unlock':askPassword();break;
     case 'lock':lockNow();break;
     case 'add':cart[id]=(cart[id]||0)+1;render();break;
     case 'cplus':cart[id]=(cart[id]||0)+1;render();break;
     case 'cminus':cart[id]=(cart[id]||0)-1;if(cart[id]<=0)delete cart[id];render();break;
-    case 'clearcart':cart={};render();break;
+    case 'clearcart':cart={};cartNote='';render();break;
     case 'place':placeOrder(false);break;
     case 'placecollect':placeOrder(true);break;
     case 'collect':openCollect(id);break;
@@ -762,6 +771,7 @@ document.addEventListener('click',function(e){
     case 'resetall':resetAll();break;
   }
 });
+document.addEventListener('input',function(e){if(e.target&&e.target.id==='cnote')cartNote=e.target.value;});
 document.addEventListener('change',function(e){
   var el=e.target;
   if(el.id==='dpick'&&el.value){viewDate=el.value;render();}
