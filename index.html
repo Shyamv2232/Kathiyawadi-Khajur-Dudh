@@ -156,6 +156,30 @@ ul.how li{margin:6px 0}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:60;background:var(--ink);color:#fff;padding:10px 16px;border-radius:999px;font-weight:600;font-size:.9rem;max-width:90%;text-align:center}
 :focus-visible{outline:3px solid var(--saffron);outline-offset:2px}
 @media (prefers-reduced-motion:no-preference){.item,.btn{transition:transform .08s}}
+
+/* compact order screen, glass counter */
+.grid{gap:8px;margin-top:10px}
+.item{padding:8px 10px;min-height:62px;border-radius:14px;gap:2px}
+.iname{font-size:.92rem;line-height:1.15}
+.iprice{font-size:1.05rem}
+.badge{top:6px;right:6px;min-width:24px;height:24px;border-radius:12px;font-size:.85rem;padding:0 6px}
+.panel.cart{position:sticky;bottom:calc(66px + env(safe-area-inset-bottom,0px));z-index:5;margin-top:10px;padding:10px 12px;box-shadow:0 -6px 16px rgba(42,22,13,.14)}
+.chead{display:flex;align-items:center;justify-content:space-between}
+.chead h3{margin:0;font-size:1rem}
+.panel.cart .line{padding:3px 0}
+.panel.cart .step button{width:34px;height:34px;font-size:1.2rem}
+.panel.cart input[type=text]{height:40px;margin-top:6px}
+.panel.cart .total{font-size:1.15rem;margin:6px 0 8px}
+.panel.cart .btn{min-height:46px}
+.sum{grid-template-columns:repeat(4,1fr);gap:6px}
+.sum div{padding:8px 2px}
+.sum b{font-size:1.3rem}
+.sum span{font-size:.64rem;letter-spacing:.03em}
+.ctot{color:var(--maroon);font-size:1.25rem;font-weight:800;margin-left:6px}
+.brand span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:.64rem;letter-spacing:.1em}
+.item{min-height:56px;padding:7px 10px}
+.iname{font-size:.88rem}
+.item.sel .iname{padding-right:22px}
 </style>
 </head>
 <body>
@@ -231,9 +255,9 @@ function itemsText(o){return o.items.map(function(i){return i.q+'× '+i.n;}).joi
 function nextToken(d,except){var m=0;S.orders.forEach(function(o){if(o.date===d&&o.id!==except&&o.token>m)m=o.token;});return m+1;}
 function sumItems(items){return round2(items.reduce(function(a,i){return a+i.p*i.q;},0));}
 function dayStats(d){
-  var r={n:0,paid:0,pend:0,tot:0,cash:0,online:0};
+  var r={n:0,gl:0,paid:0,pend:0,tot:0,cash:0,online:0};
   S.orders.forEach(function(o){
-    if(o.date!==d)return;r.n++;
+    if(o.date!==d)return;r.n++;o.items.forEach(function(i){r.gl+=i.q;});
     if(o.paid){r.paid++;r.tot+=o.final;if(o.pay==='cash')r.cash+=o.final;else r.online+=o.final;}else r.pend++;
   });
   r.tot=round2(r.tot);r.cash=round2(r.cash);r.online=round2(r.online);return r;
@@ -313,7 +337,7 @@ function lockIcon(open){
 }
 function header(){
   return '<header class="top"><div class="brand"><b>કાઠિયાવાડી ખજૂર દૂધ</b><span>Kathiyawadi Khajur Dudh</span></div>'+
-    '<button class="chip" data-act="showqr" aria-label="Show payment QR"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h3M20 17v4"/></svg>QR</button>'+
+    '<button class="chip" data-act="showqr" aria-label="Show payment QR"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h3M20 17v4"/></svg></button>'+
     '<button class="chip'+(isAdmin()?' on':'')+'" data-act="adminchip" aria-label="Admin lock">'+lockIcon(isAdmin())+
     (isAdmin()?'<span id="chipt">'+leftText()+'</span>':'<span>Admin</span>')+'</button></header>';
 }
@@ -336,7 +360,7 @@ function backupNote(){
 
 function vOrder(){
   var items=S.menu.filter(function(m){return m.on;});
-  var h=notices()+'<h2>New order</h2><div class="grid">';
+  var h=notices()+'<div class="grid">';
   items.forEach(function(m){
     var q=cart[m.id]||0;
     h+='<button class="item'+(q?' sel':'')+'" data-act="add" data-id="'+m.id+'"><span class="iname">'+esc(m.name)+'</span><span class="iprice">'+rupee(m.price)+'</span>'+(q?'<span class="badge">'+q+'</span>':'')+'</button>';
@@ -346,14 +370,13 @@ function vOrder(){
   var lines=cartLines();
   if(lines.length){
     var tot=sumItems(lines.map(function(l){return {p:l.p,q:l.q};}));
-    h+='<div class="panel"><h3>Current order</h3>';
+    h+='<div class="panel cart"><div class="chead"><h3>Total <span class="ctot">'+rupee(tot)+'</span></h3><button class="mini" data-act="clearcart">Clear</button></div>';
     lines.forEach(function(l){
       h+='<div class="line"><span class="nm">'+esc(l.n)+' <small>'+rupee(l.p)+'</small></span><span class="step"><button data-act="cminus" data-id="'+l.id+'" aria-label="Less">−</button><b>'+l.q+'</b><button data-act="cplus" data-id="'+l.id+'" aria-label="More">+</button></span></div>';
     });
-    h+='<label for="cnote">Note (optional)</label><input id="cnote" type="text" maxlength="60" placeholder="e.g. customer name" value="'+esc(cartNote)+'">'+
-      '<div class="total"><span>Total</span><span>'+rupee(tot)+'</span></div>'+
-      '<div class="row"><button class="btn primary" data-act="place">Place order</button><button class="btn accent" data-act="placecollect">Place &amp; collect now</button></div>'+
-      '<button class="btn ghost" style="margin-top:10px;width:100%" data-act="clearcart">Clear</button></div>';
+    h+='<input id="cnote" type="text" maxlength="60" aria-label="Note (optional)" placeholder="Note (optional), e.g. customer name" value="'+esc(cartNote)+'">'+
+      '<div class="row" style="margin-top:8px"><button class="btn primary" data-act="place">Place order</button><button class="btn accent" data-act="placecollect">Place &amp; collect now</button></div>'+
+      '</div>';
   }
   return h;
 }
@@ -367,10 +390,7 @@ function vOrders(){
   h+='<button class="btn ghost big" style="margin-top:12px" data-act="addpast">+ Add past order</button>';
   h+='<div class="datebar"><button class="nav" data-act="prevday" aria-label="Previous day">‹</button><input type="date" id="dpick" value="'+viewDate+'"><button class="nav" data-act="nextday" aria-label="Next day">›</button></div>';
   h+='<p class="dlabel">'+fmtDate(viewDate)+(viewDate===today?' (today)':'')+(viewDate!==today?' · <a href="#" data-act="today" style="color:var(--maroon);font-weight:700">Go to today</a>':'')+'</p>';
-  h+='<div class="sum"><div><b>'+st.n+'</b><span>Orders</span></div><div><b>'+st.paid+'</b><span>Served</span></div><div><b>'+st.pend+'</b><span>Pending</span></div></div>';
-  h+='<div class="money"><div class="mrow big"><span>Total received</span><span>'+money(st.tot)+'</span></div>'+
-     '<div class="mrow"><span>Cash</span><span>'+money(st.cash)+'</span></div>'+
-     '<div class="mrow"><span>Online</span><span>'+money(st.online)+'</span></div>'+revealBlock()+'</div>';
+  h+='<div class="sum"><div><b>'+st.n+'</b><span>Orders</span></div><div><b>'+st.gl+'</b><span>Glasses</span></div><div><b>'+st.paid+'</b><span>Served</span></div><div><b>'+st.pend+'</b><span>Pending</span></div></div>';
   h+='<div class="chips">'+[['all','All'],['pending','Pending'],['served','Served']].map(function(f){
     return '<button data-act="filter" data-f="'+f[0]+'" class="'+(filter===f[0]?'act':'')+'">'+f[1]+'</button>';}).join('')+'</div>';
   var os=S.orders.filter(function(o){
@@ -385,6 +405,9 @@ function vOrders(){
   });
   if(!os.length)h+='<p class="empty">No orders '+(filter==='all'?'on this day.':'here.')+'</p>';
   os.forEach(function(o){h+=orderCard(o);});
+  h+='<div class="money"><div class="mrow big"><span>Total received</span><span>'+money(st.tot)+'</span></div>'+
+     '<div class="mrow"><span>Cash</span><span>'+money(st.cash)+'</span></div>'+
+     '<div class="mrow"><span>Online</span><span>'+money(st.online)+'</span></div>'+revealBlock()+'</div>';
   return h;
 }
 function orderCard(o){
@@ -439,7 +462,7 @@ function vReports(){
   if(!list.length)h+='<p class="empty">No orders yet.</p>';
   list.forEach(function(d){
     var s=dayStats(d);
-    h+='<button class="day" data-act="openday" data-d="'+d+'"><span class="dd"><b>'+fmtDate(d)+'</b><small>'+s.n+' order'+(s.n===1?'':'s')+(s.pend?' · '+s.pend+' pending':'')+'</small></span>'+
+    h+='<button class="day" data-act="openday" data-d="'+d+'"><span class="dd"><b>'+fmtDate(d)+'</b><small>'+s.n+' order'+(s.n===1?'':'s')+' \u00B7 '+s.gl+' glass'+(s.gl===1?'':'es')+(s.pend?' · '+s.pend+' pending':'')+'</small></span>'+
       '<span class="da">'+money(s.tot)+'<small style="display:block;font-weight:600">Cash '+money(s.cash)+' · Online '+money(s.online)+'</small></span></button>';
   });
   h+='<h2>Best sellers</h2><select id="rrange">'+[['1','Today'],['7','Last 7 days'],['30','Last 30 days'],['all','All time']].map(function(r){
