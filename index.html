@@ -176,6 +176,9 @@ function $(s,r){return (r||document).querySelector(s);}
 function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 function pad(n){return n<10?'0'+n:''+n;}
 function ymd(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());}
+function cutoffH(){return (S&&typeof S.cutoff==='number')?S.cutoff:6;}
+function bizDate(ts){return ymd(new Date(ts-cutoffH()*3600000));}
+function bizToday(){return bizDate(Date.now());}
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,6);}
 function round2(n){return Math.round(n*100)/100;}
 function rupee(n){n=+n||0;return '₹'+n.toLocaleString('en-IN',{maximumFractionDigits:2});}
@@ -193,7 +196,7 @@ function fmtDate(s){
 
 /* ---------- data ---------- */
 function defaults(){
-  return {v:1,pw:hash('1234'),pwDefault:true,qr:null,lastBackup:0,
+  return {v:1,pw:hash('1234'),pwDefault:true,qr:null,lastBackup:0,cutoff:6,
     menu:[
       {id:'m1',name:'Khajur Dudh',price:60,on:true},
       {id:'m2',name:'Thabadi Khajur Dudh',price:80,on:true},
@@ -219,7 +222,7 @@ try{localStorage.setItem(KEY+'_t','1');localStorage.removeItem(KEY+'_t');}catch(
 try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();}catch(e){}
 
 /* ---------- state ---------- */
-var tab='order',viewDate=ymd(new Date()),filter='all',repRange='7',cart={},cartNote='',adminUntil=0,tickId=null;
+var tab='order',viewDate=bizToday(),filter='all',repRange='7',cart={},cartNote='',adminUntil=0,tickId=null;
 function isAdmin(){return adminUntil>Date.now();}
 function money(n){return isAdmin()?rupee(n):'₹ ••••';}
 function findOrder(id){for(var i=0;i<S.orders.length;i++)if(S.orders[i].id===id)return S.orders[i];return null;}
@@ -359,7 +362,7 @@ function revealBlock(){
   return isAdmin()?'<button data-act="lock">Hide totals now</button>':'<button data-act="unlock">Show totals (password)</button>';
 }
 function vOrders(){
-  var today=ymd(new Date()),st=dayStats(viewDate);
+  var today=bizToday(),st=dayStats(viewDate);
   var h=backupNote();
   h+='<button class="btn ghost big" style="margin-top:12px" data-act="addpast">+ Add past order</button>';
   h+='<div class="datebar"><button class="nav" data-act="prevday" aria-label="Previous day">‹</button><input type="date" id="dpick" value="'+viewDate+'"><button class="nav" data-act="nextday" aria-label="Next day">›</button></div>';
@@ -414,7 +417,7 @@ function vMenu(){
 }
 
 function bestSellers(range){
-  var from=null,d=new Date();
+  var from=null,d=new Date(Date.now()-cutoffH()*3600000);
   if(range==='1')from=ymd(d);
   else if(range==='7'){d.setDate(d.getDate()-6);from=ymd(d);}
   else if(range==='30'){d.setDate(d.getDate()-29);from=ymd(d);}
@@ -454,12 +457,14 @@ function vSettings(){
   var qa=isAdmin();
   if(S.qr)h+='<img class="qrimg" src="'+S.qr+'" alt="Payment QR">'+(qa?'<div class="row"><button class="btn ghost" data-act="qrupload">Replace QR</button><button class="btn danger" data-act="qrremove">Remove</button></div>':'<button class="btn ghost big" data-act="unlock">Unlock Admin to change QR</button>');
   else h+='<p class="sub">No QR added yet. Upload a screenshot or photo of your UPI QR.</p>'+(qa?'<button class="btn accent big" data-act="qrupload">Upload QR</button>':'<button class="btn ghost big" data-act="unlock">Unlock Admin to add QR</button>');
-  h+='</div><h2>Admin password</h2><div class="panel"><button class="btn ghost big" data-act="chpw">Change password</button></div>';
+  var ch=cutoffH(),co=[[0,'12 AM (midnight)'],[3,'3 AM'],[4,'4 AM'],[5,'5 AM'],[6,'6 AM'],[7,'7 AM'],[8,'8 AM']];
+  h+='</div><h2>Day changes at</h2><div class="panel"><select id="cutoffSel" aria-label="Day changes at">'+co.map(function(c){return '<option value="'+c[0]+'"'+(c[0]===ch?' selected':'')+'>'+c[1]+'</option>';}).join('')+'</select><p class="hint">Orders placed before this time count for the previous day. Example: with 6 AM, an order at 12:40 AM goes under yesterday. Only new orders are affected.</p></div>';
+  h+='<h2>Admin password</h2><div class="panel"><button class="btn ghost big" data-act="chpw">Change password</button></div>';
   h+='<h2>Backup</h2><div class="panel"><p class="sub">Last backup: '+(S.lastBackup?new Date(S.lastBackup).toLocaleString('en-IN'):'never')+'</p>'+
     '<div class="row"><button class="btn primary" data-act="backup">Save backup</button><button class="btn ghost" data-act="restore">Restore backup</button></div>'+
     '<p class="hint">Backup saves one file to your phone’s Downloads. Save one at the end of every day or two, and send it to yourself on WhatsApp.</p></div>';
   h+='<h2>How to use</h2><div class="panel"><ul class="how">'+
-    '<li><b>Order:</b> tap items to add, then Place order. Each day starts again from token #1.</li>'+
+    '<li><b>Order:</b> tap items to add, then Place order. A new stall day starts at the day-change time (6 AM by default), so late-night orders stay on the day you opened. Tokens restart at #1 each day.</li>'+
     '<li><b>Orders:</b> tap Collect &amp; serve, change the amount if you give a discount, choose Cash or Online.</li>'+
     '<li><b>Totals:</b> each order\u2019s amount is always visible. Day totals, cash, online and all-time totals stay hidden until you tap Show totals and enter the password. They hide again after 1 minute.</li>'+
     '<li><b>Edit or delete</b> an order, and all Menu changes, need the password.</li>'+
@@ -480,7 +485,7 @@ function render(){
 /* ---------- order actions ---------- */
 function placeOrder(collect){
   var lines=cartLines();if(!lines.length)return;
-  var d=ymd(new Date()),tok=nextToken(d);
+  var d=bizToday(),tok=nextToken(d);
   var o={id:uid(),date:d,token:tok,items:lines.map(function(l){return {n:l.n,p:l.p,q:l.q};}),total:0,paid:false,pay:null,final:null,created:Date.now()};
   o.total=sumItems(o.items);
   if(cartNote.trim())o.note=cartNote.trim();
@@ -586,7 +591,7 @@ function openEdit(id){
           var nt=$('#enote',w).value.trim();if(nt)o.note=nt;else delete o.note;
           if(isNew){o.date=d;o.token=nextToken(d,o.id);S.orders.push(o);}
           else if(d!==o.date){o.date=d;o.token=nextToken(d,o.id);}
-          if(isNew||d!==ymd(new Date(o.created))){var dp=d.split('-');o.created=new Date(+dp[0],+dp[1]-1,+dp[2],12,0).getTime();o.manual=true;}
+          if(isNew||d!==bizDate(o.created)){var dp=d.split('-');o.created=new Date(+dp[0],+dp[1]-1,+dp[2],12,0).getTime();o.manual=true;}
           if(pay.value==='pending'){o.paid=false;o.pay=null;o.final=null;}
           else{o.paid=true;o.pay=pay.value;o.final=round2(a);if(!o.paidAt)o.paidAt=Date.now();}
           if(isNew)viewDate=d;
@@ -756,7 +761,7 @@ document.addEventListener('click',function(e){
     case 'addpast':openEdit(null);break;
     case 'prevday':shiftDay(-1);break;
     case 'nextday':shiftDay(1);break;
-    case 'today':viewDate=ymd(new Date());render();break;
+    case 'today':viewDate=bizToday();render();break;
     case 'filter':filter=t.getAttribute('data-f');render();break;
     case 'openday':viewDate=t.getAttribute('data-d');filter='all';tab='orders';render();window.scrollTo(0,0);break;
     case 'menuadd':openMenuForm(null);break;
@@ -776,6 +781,7 @@ document.addEventListener('change',function(e){
   var el=e.target;
   if(el.id==='dpick'&&el.value){viewDate=el.value;render();}
   else if(el.id==='rrange'){repRange=el.value;render();}
+  else if(el.id==='cutoffSel'){var cv=+el.value;requireAdmin(function(){S.cutoff=cv;save();viewDate=bizToday();render();toast('Day now changes at '+(cv===0?'midnight':cv+' AM'));},'Enter the admin password to change the day-change time.');render();}
   else if(el.id==='fileQR'&&el.files[0])handleQR(el.files[0]);
   else if(el.id==='fileRestore'&&el.files[0])handleRestore(el.files[0]);
 });
