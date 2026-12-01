@@ -180,6 +180,15 @@ ul.how li{margin:6px 0}
 .item{min-height:56px;padding:7px 10px}
 .iname{font-size:.88rem}
 .item.sel .iname{padding-right:22px}
+.egrp{display:flex;justify-content:space-between;gap:8px;margin:14px 2px 2px;color:var(--muted);font-weight:700;font-size:.85rem;font-variant-numeric:tabular-nums}
+.exp{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-top:6px}
+.exp .em{flex:1;min-width:0}
+.exp .ec{font-weight:700}
+.exp .en{font-size:.88rem;color:var(--muted);overflow-wrap:anywhere}
+.exp .ea{font-weight:800;color:var(--maroon);font-variant-numeric:tabular-nums;white-space:nowrap}
+.exp .mini{flex:none}
+nav.tabs{grid-template-columns:repeat(6,1fr)}
+nav.tabs button{font-size:.66rem;padding:6px 0}
 </style>
 </head>
 <body>
@@ -205,7 +214,7 @@ function bizDate(ts){return ymd(new Date(ts-cutoffH()*3600000));}
 function bizToday(){return bizDate(Date.now());}
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,6);}
 function round2(n){return Math.round(n*100)/100;}
-function rupee(n){n=+n||0;return '₹'+n.toLocaleString('en-IN',{maximumFractionDigits:2});}
+function rupee(n){n=+n||0;return (n<0?'\u2212':'')+'₹'+Math.abs(n).toLocaleString('en-IN',{maximumFractionDigits:2});}
 function hash(pw){
   var s='kdm|'+pw,h1=0xdeadbeef^7,h2=0x41c6ce57^7;
   for(var i=0;i<s.length;i++){var c=s.charCodeAt(i);h1=Math.imul(h1^c,2654435761);h2=Math.imul(h2^c,1597334677);}
@@ -227,13 +236,13 @@ function defaults(){
       {id:'m3',name:'Anjeer Khajur Dudh',price:99,on:true},
       {id:'m4',name:'Pista Khajur Dudh',price:99,on:true},
       {id:'m5',name:'Dryfruits Khajur Dudh',price:99,on:true}
-    ],orders:[]};
+    ],orders:[],expenses:[]};
 }
 var storageOK=true;
 function load(){
   try{
     var r=localStorage.getItem(KEY);
-    if(r){var d=JSON.parse(r);if(d&&Array.isArray(d.menu)&&Array.isArray(d.orders))return d;}
+    if(r){var d=JSON.parse(r);if(d&&Array.isArray(d.menu)&&Array.isArray(d.orders)){if(!Array.isArray(d.expenses))d.expenses=[];return d;}}
   }catch(e){storageOK=false;}
   return defaults();
 }
@@ -246,6 +255,7 @@ try{localStorage.setItem(KEY+'_t','1');localStorage.removeItem(KEY+'_t');}catch(
 try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();}catch(e){}
 
 /* ---------- state ---------- */
+var expFilter='all',EXP_CATS=['Milk','Dates','Dry fruits','Cups & packaging','Gas / fuel','Rent','Salary','Other'];
 var tab='order',viewDate=bizToday(),filter='all',repRange='7',cart={},cartNote='',adminUntil=0,tickId=null;
 function isAdmin(){return adminUntil>Date.now();}
 function money(n){return isAdmin()?rupee(n):'₹ ••••';}
@@ -254,6 +264,15 @@ function findMenu(id){for(var i=0;i<S.menu.length;i++)if(S.menu[i].id===id)retur
 function itemsText(o){return o.items.map(function(i){return i.q+'× '+i.n;}).join(', ');}
 function nextToken(d,except){var m=0;S.orders.forEach(function(o){if(o.date===d&&o.id!==except&&o.token>m)m=o.token;});return m+1;}
 function sumItems(items){return round2(items.reduce(function(a,i){return a+i.p*i.q;},0));}
+function findExp(id){for(var i=0;i<S.expenses.length;i++)if(S.expenses[i].id===id)return S.expenses[i];return null;}
+function expStats(){
+  var r={tot:0,month:0,today:0,cat:{}},t=bizToday(),m=t.slice(0,7);
+  S.expenses.forEach(function(e){
+    r.tot+=e.amt;if(e.date.slice(0,7)===m)r.month+=e.amt;if(e.date===t)r.today+=e.amt;
+    r.cat[e.cat]=(r.cat[e.cat]||0)+e.amt;
+  });
+  r.tot=round2(r.tot);r.month=round2(r.month);r.today=round2(r.today);return r;
+}
 function dayStats(d){
   var r={n:0,gl:0,paid:0,pend:0,tot:0,cash:0,online:0};
   S.orders.forEach(function(o){
@@ -328,10 +347,11 @@ var ICON={
   order:'<path d="M5 8h12l-1.2 10a2 2 0 0 1-2 1.8H8.2a2 2 0 0 1-2-1.8L5 8z"/><path d="M17 10h1.5a2 2 0 0 1 0 4H16.5"/><path d="M9 3v2M13 3v2"/>',
   orders:'<path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6h.01M4 12h.01M4 18h.01"/>',
   menu:'<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3V4z"/><path d="M9 9h6M9 13h6"/>',
+  expenses:'<path d="M4 7h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4z"/><path d="M4 7l11-3v3"/><path d="M16 14h.01"/>',
   reports:'<path d="M5 20V10M12 20V4M19 20v-7"/>',
   settings:'<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>'
 };
-var TABS=[['order','Order'],['orders','Orders'],['menu','Menu'],['reports','Reports'],['settings','Settings']];
+var TABS=[['order','Order'],['orders','Orders'],['menu','Menu'],['expenses','Expenses'],['reports','Reports'],['settings','Settings']];
 function lockIcon(open){
   return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/>'+(open?'<path d="M8 11V8a4 4 0 0 1 7.5-2"/>':'<path d="M8 11V8a4 4 0 0 1 8 0v3"/>')+'</svg>';
 }
@@ -451,12 +471,40 @@ function bestSellers(range){
   });
   return Object.keys(m).map(function(k){return {n:k,q:m[k]};}).sort(function(a,b){return b.q-a.q;});
 }
+function vExpenses(){
+  var es=expStats();
+  var h='<button class="btn accent big" style="margin-top:12px" data-act="expadd">+ Add expense</button>';
+  h+='<div class="money"><div class="mrow big"><span>Spent till date</span><span>'+money(es.tot)+'</span></div>'+
+     '<div class="mrow"><span>This month</span><span>'+money(es.month)+'</span></div>'+
+     '<div class="mrow"><span>Today</span><span>'+money(es.today)+'</span></div>'+revealBlock()+'</div>';
+  var cats=Object.keys(es.cat).sort(function(a,b){return es.cat[b]-es.cat[a];});
+  if(cats.length){
+    h+='<div class="panel"><h3>By category</h3>';
+    cats.forEach(function(c){h+='<div class="line"><span class="nm">'+esc(c)+'</span><b>'+money(round2(es.cat[c]))+'</b></div>';});
+    h+='</div>';
+  }
+  var mon=bizToday().slice(0,7);
+  h+='<div class="chips">'+[['all','All'],['month','This month']].map(function(f){
+    return '<button data-act="expfilter" data-f="'+f[0]+'" class="'+(expFilter===f[0]?'act':'')+'">'+f[1]+'</button>';}).join('')+'</div>';
+  var list=S.expenses.filter(function(e){return expFilter==='all'||e.date.slice(0,7)===mon;});
+  list.sort(function(a,b){return a.date<b.date?1:a.date>b.date?-1:b.created-a.created;});
+  if(!list.length)h+='<p class="empty">No expenses '+(S.expenses.length?'in this period.':'yet. Tap + Add expense.')+'</p>';
+  var last='',sub={};
+  list.forEach(function(e){sub[e.date]=round2((sub[e.date]||0)+e.amt);});
+  list.forEach(function(e){
+    if(e.date!==last){last=e.date;h+='<div class="egrp"><span>'+fmtDate(e.date)+'</span><span>'+money(sub[e.date])+'</span></div>';}
+    h+='<div class="exp"><div class="em"><span class="ec">'+esc(e.cat)+'</span>'+(e.note?'<div class="en">'+esc(e.note)+'</div>':'')+'</div><div class="ea">'+rupee(e.amt)+'</div><button class="mini" data-act="expedit" data-id="'+e.id+'">Edit</button></div>';
+  });
+  return h;
+}
 function vReports(){
   var h='<h2>All days</h2>';
   var all=allStats();
   h+='<div class="money"><div class="mrow big"><span>All time received</span><span>'+money(all.tot)+'</span></div>'+
      '<div class="mrow"><span>Cash</span><span>'+money(all.cash)+'</span></div><div class="mrow"><span>Online</span><span>'+money(all.online)+'</span></div>'+
-     '<div class="mrow"><span>Orders</span><span>'+all.n+'</span></div>'+revealBlock()+'</div>';
+     '<div class="mrow"><span>Orders</span><span>'+all.n+'</span></div>'+
+     '<div class="mrow"><span>Expenses</span><span>'+money(expStats().tot)+'</span></div>'+
+     '<div class="mrow"><span>Profit (received \u2212 expenses)</span><span>'+money(round2(all.tot-expStats().tot))+'</span></div>'+revealBlock()+'</div>';
   var dates={};S.orders.forEach(function(o){dates[o.date]=1;});
   var list=Object.keys(dates).sort().reverse();
   if(!list.length)h+='<p class="empty">No orders yet.</p>';
@@ -490,7 +538,8 @@ function vSettings(){
     '<li><b>Order:</b> tap items to add, then Place order. A new stall day starts at the day-change time (6 AM by default), so late-night orders stay on the day you opened. Tokens restart at #1 each day.</li>'+
     '<li><b>Orders:</b> tap Collect &amp; serve, change the amount if you give a discount, choose Cash or Online.</li>'+
     '<li><b>Totals:</b> each order\u2019s amount is always visible. Day totals, cash, online and all-time totals stay hidden until you tap Show totals and enter the password. They hide again after 1 minute.</li>'+
-    '<li><b>Edit or delete</b> an order, and all Menu changes, need the password.</li>'+
+    '<li><b>Expenses:</b> add each spend with amount, date, category and a note. Totals stay hidden like income, and the Reports tab shows profit. Editing or deleting an expense needs the password.</li>'+
+    '<li><b>Edit or delete</b> a served order, and all Menu changes, need the password.</li>'+
     '<li><b>Offline:</b> everything works with no internet. Data stays on this phone only.</li></ul></div>';
   h+='<h2>Danger zone</h2><div class="panel"><button class="btn danger big" data-act="resetall">Erase all data</button></div>';
   h+='<p class="hint" style="text-align:center;margin-top:16px">Storage: '+(storageOK?'working':'NOT working')+'</p>';
@@ -500,7 +549,7 @@ function vSettings(){
 var app=null;
 function render(){
   var y=window.pageYOffset||0;
-  var body=tab==='order'?vOrder():tab==='orders'?vOrders():tab==='menu'?vMenu():tab==='reports'?vReports():vSettings();
+  var body=tab==='order'?vOrder():tab==='orders'?vOrders():tab==='menu'?vMenu():tab==='expenses'?vExpenses():tab==='reports'?vReports():vSettings();
   app.innerHTML=header()+'<main>'+body+'</main>'+nav();
   window.scrollTo(0,y);
 }
@@ -635,6 +684,43 @@ function openEdit(id){
 }
 
 /* ---------- menu actions ---------- */
+function openExpense(id){
+  var ex=id?findExp(id):null;
+  function gate(cb,msg){if(ex)requireAdmin(cb,msg);else cb();}
+  gate(function(){
+    var cat=ex?ex.cat:(S.lastExpCat||'Other'),armed=false;
+    modal('<h3>'+(ex?'Edit expense':'Add expense')+'</h3>'+
+      '<label for="xamt">Amount (\u20B9)</label><input id="xamt" type="number" inputmode="decimal" min="0" step="1" value="'+(ex?ex.amt:'')+'">'+
+      '<label for="xdate">Date</label><input id="xdate" type="date" value="'+(ex?ex.date:bizToday())+'">'+
+      '<label>Category</label><div class="chips" id="xcats" style="margin-top:0">'+EXP_CATS.map(function(c){return '<button type="button" data-c="'+esc(c)+'" class="'+(c===cat?'act':'')+'">'+esc(c)+'</button>';}).join('')+'</div>'+
+      '<label for="xnote">Note (optional)</label><input id="xnote" type="text" maxlength="80" value="'+esc(ex&&ex.note?ex.note:'')+'">'+
+      '<p class="err" id="xerr" hidden></p>'+
+      '<div class="row" style="margin-top:14px">'+(ex?'<button class="btn danger" id="xdel">Delete</button>':'')+'<button class="btn ghost" data-x>Cancel</button><button class="btn primary" id="xsave">Save</button></div>',
+    function(w){
+      var er=$('#xerr',w);
+      $('#xcats',w).addEventListener('click',function(e){
+        var b=e.target.closest('button[data-c]');if(!b)return;
+        cat=b.getAttribute('data-c');
+        w.querySelectorAll('#xcats button').forEach(function(x){x.classList.toggle('act',x===b);});
+      });
+      $('#xsave',w).addEventListener('click',function(){
+        var a=parseFloat($('#xamt',w).value);
+        if(isNaN(a)||a<=0){er.textContent='Enter an amount above zero.';er.hidden=false;return;}
+        gate(function(){
+          var d=$('#xdate',w).value||bizToday(),n=$('#xnote',w).value.trim();
+          if(ex){ex.amt=round2(a);ex.date=d;ex.cat=cat;if(n)ex.note=n;else delete ex.note;}
+          else{var o={id:uid(),date:d,amt:round2(a),cat:cat,created:Date.now()};if(n)o.note=n;S.expenses.push(o);}
+          S.lastExpCat=cat;save();closeModal(w);render();toast(ex?'Expense updated':'Expense added');
+        },'Enter the admin password to save this change.');
+      });
+      var del=$('#xdel',w);
+      if(del)del.addEventListener('click',function(){
+        if(!armed){armed=true;del.textContent='Tap again to delete';return;}
+        gate(function(){S.expenses=S.expenses.filter(function(x){return x.id!==ex.id;});save();closeModal(w);render();toast('Expense deleted');});
+      });
+    });
+  },'Enter the admin password to edit this expense.');
+}
 function openMenuForm(id){
   requireAdmin(function(){
     var m=id?findMenu(id):null;
@@ -718,11 +804,12 @@ function handleRestore(file){
     var d;
     try{d=JSON.parse(fr.result);}catch(e){toast('That is not a valid backup file');return;}
     if(!d||!Array.isArray(d.menu)||!Array.isArray(d.orders)){toast('That is not a valid backup file');return;}
-    modal('<h3>Restore this backup?</h3><p class="sub">It has '+d.orders.length+' orders and '+d.menu.length+' menu items. Everything now on this phone will be replaced.</p>'+
+    modal('<h3>Restore this backup?</h3><p class="sub">It has '+d.orders.length+' orders, '+(Array.isArray(d.expenses)?d.expenses.length:0)+' expenses and '+d.menu.length+' menu items. Everything now on this phone will be replaced.</p>'+
       '<div class="row"><button class="btn ghost" data-x>Cancel</button><button class="btn primary" id="rok">Restore</button></div>',
     function(w){
       $('#rok',w).addEventListener('click',function(){
         if(!d.pw)d.pw=hash('1234');
+        if(!Array.isArray(d.expenses))d.expenses=[];
         S=d;cart={};save();closeModal(w);render();toast('Backup restored');
       });
     });
@@ -782,6 +869,9 @@ document.addEventListener('click',function(e){
     case 'collect':openCollect(id);break;
     case 'edit':openEdit(id);break;
     case 'addpast':openEdit(null);break;
+    case 'expadd':openExpense(null);break;
+    case 'expedit':openExpense(id);break;
+    case 'expfilter':expFilter=t.getAttribute('data-f');render();break;
     case 'prevday':shiftDay(-1);break;
     case 'nextday':shiftDay(1);break;
     case 'today':viewDate=bizToday();render();break;
