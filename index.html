@@ -266,10 +266,11 @@ function nextToken(d,except){var m=0;S.orders.forEach(function(o){if(o.date===d&
 function sumItems(items){return round2(items.reduce(function(a,i){return a+i.p*i.q;},0));}
 function findExp(id){for(var i=0;i<S.expenses.length;i++)if(S.expenses[i].id===id)return S.expenses[i];return null;}
 function expStats(){
-  var r={tot:0,month:0,today:0,cat:{}},t=bizToday(),m=t.slice(0,7);
+  var r={tot:0,month:0,today:0,cat:{},by:{}},t=bizToday(),m=t.slice(0,7);
   S.expenses.forEach(function(e){
     r.tot+=e.amt;if(e.date.slice(0,7)===m)r.month+=e.amt;if(e.date===t)r.today+=e.amt;
     r.cat[e.cat]=(r.cat[e.cat]||0)+e.amt;
+    var pn=e.by||'Not set';r.by[pn]=(r.by[pn]||0)+e.amt;
   });
   r.tot=round2(r.tot);r.month=round2(r.month);r.today=round2(r.today);return r;
 }
@@ -477,6 +478,13 @@ function vExpenses(){
   h+='<div class="money"><div class="mrow big"><span>Spent till date</span><span>'+money(es.tot)+'</span></div>'+
      '<div class="mrow"><span>This month</span><span>'+money(es.month)+'</span></div>'+
      '<div class="mrow"><span>Today</span><span>'+money(es.today)+'</span></div>'+revealBlock()+'</div>';
+  if(S.expenses.length){
+    h+='<div class="panel"><h3>By person</h3>';
+    EXP_PEOPLE.concat(es.by['Not set']?['Not set']:[]).forEach(function(p){
+      h+='<div class="line"><span class="nm">'+esc(p)+'</span><b>'+money(round2(es.by[p]||0))+'</b></div>';
+    });
+    h+='</div>';
+  }
   var cats=Object.keys(es.cat).sort(function(a,b){return es.cat[b]-es.cat[a];});
   if(cats.length){
     h+='<div class="panel"><h3>By category</h3>';
