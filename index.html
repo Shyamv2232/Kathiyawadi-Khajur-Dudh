@@ -255,7 +255,7 @@ try{localStorage.setItem(KEY+'_t','1');localStorage.removeItem(KEY+'_t');}catch(
 try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();}catch(e){}
 
 /* ---------- state ---------- */
-var expFilter='all',EXP_CATS=['Milk','Dates','Dry fruits','Cups & packaging','Gas / fuel','Rent','Salary','Other'];
+var expFilter='all',EXP_PEOPLE=['Akshay','Dharm','Harsh','Shyam'],EXP_CATS=['Milk','Dates','Dry fruits','Cups & packaging','Gas / fuel','Rent','Salary','Other'];
 var tab='order',viewDate=bizToday(),filter='all',repRange='7',cart={},cartNote='',adminUntil=0,tickId=null;
 function isAdmin(){return adminUntil>Date.now();}
 function money(n){return isAdmin()?rupee(n):'₹ ••••';}
@@ -493,7 +493,7 @@ function vExpenses(){
   list.forEach(function(e){sub[e.date]=round2((sub[e.date]||0)+e.amt);});
   list.forEach(function(e){
     if(e.date!==last){last=e.date;h+='<div class="egrp"><span>'+fmtDate(e.date)+'</span><span>'+money(sub[e.date])+'</span></div>';}
-    h+='<div class="exp"><div class="em"><span class="ec">'+esc(e.cat)+'</span>'+(e.note?'<div class="en">'+esc(e.note)+'</div>':'')+'</div><div class="ea">'+rupee(e.amt)+'</div><button class="mini" data-act="expedit" data-id="'+e.id+'">Edit</button></div>';
+    h+='<div class="exp"><div class="em"><span class="ec">'+esc(e.cat)+'</span> '+(e.by?'<span class="pill pay">'+esc(e.by)+'</span>':'<span class="pill wait">Who?</span>')+(e.note?'<div class="en">'+esc(e.note)+'</div>':'')+'</div><div class="ea">'+rupee(e.amt)+'</div><button class="mini" data-act="expedit" data-id="'+e.id+'">Edit</button></div>';
   });
   return h;
 }
@@ -688,11 +688,12 @@ function openExpense(id){
   var ex=id?findExp(id):null;
   function gate(cb,msg){if(ex)requireAdmin(cb,msg);else cb();}
   gate(function(){
-    var cat=ex?ex.cat:(S.lastExpCat||'Other'),armed=false;
+    var cat=ex?ex.cat:(S.lastExpCat||'Other'),by=(ex&&ex.by)?ex.by:'',armed=false;
     modal('<h3>'+(ex?'Edit expense':'Add expense')+'</h3>'+
       '<label for="xamt">Amount (\u20B9)</label><input id="xamt" type="number" inputmode="decimal" min="0" step="1" value="'+(ex?ex.amt:'')+'">'+
       '<label for="xdate">Date</label><input id="xdate" type="date" value="'+(ex?ex.date:bizToday())+'">'+
       '<label>Category</label><div class="chips" id="xcats" style="margin-top:0">'+EXP_CATS.map(function(c){return '<button type="button" data-c="'+esc(c)+'" class="'+(c===cat?'act':'')+'">'+esc(c)+'</button>';}).join('')+'</div>'+
+      '<label>Spent by</label><div class="chips" id="xby" style="margin-top:0">'+EXP_PEOPLE.map(function(p){return '<button type="button" data-p="'+esc(p)+'" class="'+(p===by?'act':'')+'">'+esc(p)+'</button>';}).join('')+'</div>'+
       '<label for="xnote">Note (optional)</label><input id="xnote" type="text" maxlength="80" value="'+esc(ex&&ex.note?ex.note:'')+'">'+
       '<p class="err" id="xerr" hidden></p>'+
       '<div class="row" style="margin-top:14px">'+(ex?'<button class="btn danger" id="xdel">Delete</button>':'')+'<button class="btn ghost" data-x>Cancel</button><button class="btn primary" id="xsave">Save</button></div>',
@@ -703,13 +704,19 @@ function openExpense(id){
         cat=b.getAttribute('data-c');
         w.querySelectorAll('#xcats button').forEach(function(x){x.classList.toggle('act',x===b);});
       });
+      $('#xby',w).addEventListener('click',function(e){
+        var b=e.target.closest('button[data-p]');if(!b)return;
+        by=b.getAttribute('data-p');er.hidden=true;
+        w.querySelectorAll('#xby button').forEach(function(x){x.classList.toggle('act',x===b);});
+      });
       $('#xsave',w).addEventListener('click',function(){
         var a=parseFloat($('#xamt',w).value);
         if(isNaN(a)||a<=0){er.textContent='Enter an amount above zero.';er.hidden=false;return;}
+        if(!by){er.textContent='Choose who made this expense.';er.hidden=false;return;}
         gate(function(){
           var d=$('#xdate',w).value||bizToday(),n=$('#xnote',w).value.trim();
-          if(ex){ex.amt=round2(a);ex.date=d;ex.cat=cat;if(n)ex.note=n;else delete ex.note;}
-          else{var o={id:uid(),date:d,amt:round2(a),cat:cat,created:Date.now()};if(n)o.note=n;S.expenses.push(o);}
+          if(ex){ex.amt=round2(a);ex.date=d;ex.cat=cat;ex.by=by;if(n)ex.note=n;else delete ex.note;}
+          else{var o={id:uid(),date:d,amt:round2(a),cat:cat,by:by,created:Date.now()};if(n)o.note=n;S.expenses.push(o);}
           S.lastExpCat=cat;save();closeModal(w);render();toast(ex?'Expense updated':'Expense added');
         },'Enter the admin password to save this change.');
       });
