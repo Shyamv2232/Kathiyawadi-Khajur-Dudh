@@ -542,7 +542,7 @@ function vSettings(){
   h+='<h2>Admin password</h2><div class="panel"><button class="btn ghost big" data-act="chpw">Change password</button></div>';
   h+='<h2>Google Sheet sync</h2><div class="panel"><p class="sub" id="syncStatus">'+esc(syncStatusText())+'</p>'+
     (syncOn()?'<div class="row"><button class="btn primary" data-act="syncnow">Sync now</button><button class="btn ghost" data-act="syncsetup">Change link</button></div>':'<button class="btn accent big" data-act="syncsetup">Set up sync</button>')+
-    '<p class="hint">Sends income, glasses sold and expenses to your Khajur Dudh sheet. It happens by itself when you are online.</p></div>';
+    '<p class="hint">Sends income, glasses sold and expenses to your Khajur Dudh sheet only when you tap Sync now. Deleted expenses are not removed from the sheet.</p></div>';
   h+='<h2>Backup</h2><div class="panel"><p class="sub">Last backup: '+(S.lastBackup?new Date(S.lastBackup).toLocaleString('en-IN'):'never')+'</p>'+
     '<div class="row"><button class="btn primary" data-act="backup">Save backup</button><button class="btn ghost" data-act="restore">Restore backup</button></div>'+
     '<p class="hint">Backup saves one file to your phone’s Downloads. Save one at the end of every day or two, and send it to yourself on WhatsApp.</p></div>';
@@ -833,15 +833,14 @@ function syncStatusText(){
   if(!c.url)return 'Not set up yet.';
   if(syncBusy)return 'Syncing\u2026';
   var t=c.lastOk?'Last synced: '+new Date(c.lastOk).toLocaleString('en-IN'):'Not synced yet.';
-  if(c.dirty&&c.lastErr)t+=' \u2022 Waiting to send: '+c.lastErr;
-  else if(c.dirty)t+=' \u2022 Changes waiting to send.';
+  if(c.dirty&&c.lastErr)t+=' \u2022 Last attempt failed: '+c.lastErr;
+  else if(c.dirty)t+=' \u2022 New changes not sent yet. Tap Sync now.';
   return t;
 }
 function syncPaint(){var el=$('#syncStatus');if(el)el.textContent=syncStatusText();}
 function syncSchedule(){
   if(!syncOn())return;
-  var c=syncCfg();c.dirty=true;syncSet(c);syncVer++;
-  clearTimeout(syncTimer);syncTimer=setTimeout(function(){syncNow(false);},6000);
+  var c=syncCfg();if(c.dirty)return;c.dirty=true;syncSet(c);
 }
 function syncNow(manual){
   var c=syncCfg();
@@ -849,13 +848,13 @@ function syncNow(manual){
   if(syncBusy)return;
   if(navigator.onLine===false){c.lastErr='offline';syncSet(c);syncPaint();if(manual)toast('No internet. It will sync when you are back online.');return;}
   syncBusy=true;syncPaint();
-  var ver=syncVer,payload=syncBuild();payload.key=c.key;
+  var payload=syncBuild();payload.key=c.key;
   fetch(c.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(payload),redirect:'follow'})
   .then(function(r){return r.json();})
   .then(function(j){
     syncBusy=false;var c2=syncCfg();
     if(j&&j.ok){
-      c2.lastOk=Date.now();c2.lastErr='';if(ver===syncVer)c2.dirty=false;syncSet(c2);syncPaint();
+      c2.lastOk=Date.now();c2.lastErr='';c2.dirty=false;syncSet(c2);syncPaint();
       if(manual)toast('Sheet updated: '+j.incomeDays+' days, '+j.expAdded+' new expenses');
     }else{
       c2.lastErr=(j&&j.error)||'unknown error';c2.dirty=true;syncSet(c2);syncPaint();
@@ -879,14 +878,11 @@ function syncSetup(){
         var u=$('#syUrl',w).value.trim(),k=$('#syKey',w).value.trim();
         if(u&&u.indexOf('https://script.google.com/')!==0){toast('That does not look like a Google Apps Script link');return;}
         if(!u||!k){syncSet({});closeModal(w);render();toast('Sync turned off');return;}
-        var n=syncCfg();n.url=u;n.key=k;n.dirty=true;syncSet(n);closeModal(w);render();toast('Saved. Syncing now');syncNow(true);
+        var n=syncCfg();n.url=u;n.key=k;n.dirty=true;syncSet(n);closeModal(w);render();toast('Saved. Tap Sync now to send');
       });
     });
   },'Enter the admin password to change sync settings.');
 }
-window.addEventListener('online',function(){if(syncOn()&&syncCfg().dirty)syncNow(false);});
-document.addEventListener('visibilitychange',function(){if(!document.hidden&&syncOn()&&syncCfg().dirty)syncNow(false);});
-setTimeout(function(){if(syncOn())syncNow(false);},2500);
 function doBackup(){
   requireAdmin(function(){
     var json=JSON.stringify(S),fname='khajur-dudh-backup-'+ymd(new Date())+'.json';
