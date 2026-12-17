@@ -249,6 +249,7 @@ function load(){
 function save(){
   try{localStorage.setItem(KEY,JSON.stringify(S));}
   catch(e){storageOK=false;toast('Could not save. Storage is blocked or full.');}
+  try{syncSchedule();}catch(e){}
 }
 var S=load();
 try{localStorage.setItem(KEY+'_t','1');localStorage.removeItem(KEY+'_t');}catch(e){storageOK=false;}
@@ -539,6 +540,9 @@ function vSettings(){
   var ch=cutoffH(),co=[[0,'12 AM (midnight)'],[3,'3 AM'],[4,'4 AM'],[5,'5 AM'],[6,'6 AM'],[7,'7 AM'],[8,'8 AM']];
   h+='</div><h2>Day changes at</h2><div class="panel"><select id="cutoffSel" aria-label="Day changes at">'+co.map(function(c){return '<option value="'+c[0]+'"'+(c[0]===ch?' selected':'')+'>'+c[1]+'</option>';}).join('')+'</select><p class="hint">Orders placed before this time count for the previous day. Example: with 6 AM, an order at 12:40 AM goes under yesterday. Only new orders are affected.</p></div>';
   h+='<h2>Admin password</h2><div class="panel"><button class="btn ghost big" data-act="chpw">Change password</button></div>';
+  h+='<h2>Google Sheet sync</h2><div class="panel"><p class="sub" id="syncStatus">'+esc(syncStatusText())+'</p>'+
+    (syncOn()?'<div class="row"><button class="btn primary" data-act="syncnow">Sync now</button><button class="btn ghost" data-act="syncsetup">Change link</button></div>':'<button class="btn accent big" data-act="syncsetup">Set up sync</button>')+
+    '<p class="hint">Sends income, glasses sold and expenses to your Khajur Dudh sheet. It happens by itself when you are online.</p></div>';
   h+='<h2>Backup</h2><div class="panel"><p class="sub">Last backup: '+(S.lastBackup?new Date(S.lastBackup).toLocaleString('en-IN'):'never')+'</p>'+
     '<div class="row"><button class="btn primary" data-act="backup">Save backup</button><button class="btn ghost" data-act="restore">Restore backup</button></div>'+
     '<p class="hint">Backup saves one file to your phone’s Downloads. Save one at the end of every day or two, and send it to yourself on WhatsApp.</p></div>';
@@ -791,6 +795,98 @@ function changePassword(){
     });
   });
 }
+
+/* ---------- Google Sheet sync ---------- */
+var SYNC_KEY='kdm_sync_v1',syncTimer=null,syncBusy=false,syncVer=0;
+function syncCfg(){try{return JSON.parse(localStorage.getItem(SYNC_KEY))||{};}catch(e){return {};}}
+function syncSet(c){try{localStorage.setItem(SYNC_KEY,JSON.stringify(c));}catch(e){}}
+function syncOn(){var c=syncCfg();return !!(c.url&&c.key);}
+function glassCol(n){
+  n=String(n).toLowerCase();
+  if(n.indexOf('thabadi')>=0||n.indexOf('thabdi')>=0)return 1;
+  if(n.indexOf('anjeer')>=0||n.indexOf('anjir')>=0)return 2;
+  if(n.indexOf('pista')>=0)return 3;
+  if(n.indexOf('dry')>=0)return 4;
+  if(n.indexOf('khajur')>=0||n.indexOf('date')>=0)return 0;
+  return -1;
+}
+function expDetails(e){
+  var n=(e.note||'').trim();
+  if(e.cat==='Other')return n||'Other';
+  return e.cat+(n?' - '+n:'');
+}
+function syncBuild(){
+  var from=ymd(new Date(Date.now()-45*86400000)),days={};
+  S.orders.forEach(function(o){
+    if(o.date<from)return;
+    var d=days[o.date]||(days[o.date]={date:o.date,income:{cash:0,online:0},glasses:[0,0,0,0,0]});
+    if(o.paid){var a=(typeof o.final==='number')?o.final:o.total;if(o.pay==='cash')d.income.cash+=a;else d.income.online+=a;}
+    (o.items||[]).forEach(function(it){var c=glassCol(it.n);if(c>=0)d.glasses[c]+=(+it.q||0);});
+  });
+  var exp=S.expenses.filter(function(e){return e.date>=from;}).map(function(e){
+    return {id:e.id,date:e.date,amt:e.amt,by:e.by,details:expDetails(e)};
+  });
+  return {days:Object.keys(days).sort().map(function(k){return days[k];}),expenses:exp};
+}
+function syncStatusText(){
+  var c=syncCfg();
+  if(!c.url)return 'Not set up yet.';
+  if(syncBusy)return 'Syncing\u2026';
+  var t=c.lastOk?'Last synced: '+new Date(c.lastOk).toLocaleString('en-IN'):'Not synced yet.';
+  if(c.dirty&&c.lastErr)t+=' \u2022 Waiting to send: '+c.lastErr;
+  else if(c.dirty)t+=' \u2022 Changes waiting to send.';
+  return t;
+}
+function syncPaint(){var el=$('#syncStatus');if(el)el.textContent=syncStatusText();}
+function syncSchedule(){
+  if(!syncOn())return;
+  var c=syncCfg();c.dirty=true;syncSet(c);syncVer++;
+  clearTimeout(syncTimer);syncTimer=setTimeout(function(){syncNow(false);},6000);
+}
+function syncNow(manual){
+  var c=syncCfg();
+  if(!c.url||!c.key){if(manual)toast('Add the sync link and password first');return;}
+  if(syncBusy)return;
+  if(navigator.onLine===false){c.lastErr='offline';syncSet(c);syncPaint();if(manual)toast('No internet. It will sync when you are back online.');return;}
+  syncBusy=true;syncPaint();
+  var ver=syncVer,payload=syncBuild();payload.key=c.key;
+  fetch(c.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(payload),redirect:'follow'})
+  .then(function(r){return r.json();})
+  .then(function(j){
+    syncBusy=false;var c2=syncCfg();
+    if(j&&j.ok){
+      c2.lastOk=Date.now();c2.lastErr='';if(ver===syncVer)c2.dirty=false;syncSet(c2);syncPaint();
+      if(manual)toast('Sheet updated: '+j.incomeDays+' days, '+j.expAdded+' new expenses');
+    }else{
+      c2.lastErr=(j&&j.error)||'unknown error';c2.dirty=true;syncSet(c2);syncPaint();
+      toast('Sync failed: '+c2.lastErr);
+    }
+  })
+  .catch(function(){
+    syncBusy=false;var c2=syncCfg();c2.lastErr='could not reach the sheet';c2.dirty=true;syncSet(c2);syncPaint();
+    if(manual)toast('Could not reach the sheet. Check the internet and the link.');
+  });
+}
+function syncSetup(){
+  requireAdmin(function(){
+    var c=syncCfg();
+    modal('<h3>Google Sheet sync</h3><p class="sub">Paste the web app link and the password you set in the script.</p>'+
+      '<label class="lbl" for="syUrl">Web app link</label><input id="syUrl" type="url" inputmode="url" placeholder="https://script.google.com/macros/s/.../exec" value="'+esc(c.url||'')+'">'+
+      '<label class="lbl" for="syKey">Sync password</label><input id="syKey" type="text" autocomplete="off" value="'+esc(c.key||'')+'">'+
+      '<div class="row"><button class="btn ghost" data-x>Cancel</button><button class="btn primary" id="syOk">Save</button></div>',
+    function(w){
+      $('#syOk',w).addEventListener('click',function(){
+        var u=$('#syUrl',w).value.trim(),k=$('#syKey',w).value.trim();
+        if(u&&u.indexOf('https://script.google.com/')!==0){toast('That does not look like a Google Apps Script link');return;}
+        if(!u||!k){syncSet({});closeModal(w);render();toast('Sync turned off');return;}
+        var n=syncCfg();n.url=u;n.key=k;n.dirty=true;syncSet(n);closeModal(w);render();toast('Saved. Syncing now');syncNow(true);
+      });
+    });
+  },'Enter the admin password to change sync settings.');
+}
+window.addEventListener('online',function(){if(syncOn()&&syncCfg().dirty)syncNow(false);});
+document.addEventListener('visibilitychange',function(){if(!document.hidden&&syncOn()&&syncCfg().dirty)syncNow(false);});
+setTimeout(function(){if(syncOn())syncNow(false);},2500);
 function doBackup(){
   requireAdmin(function(){
     var json=JSON.stringify(S),fname='khajur-dudh-backup-'+ymd(new Date())+'.json';
@@ -900,6 +996,8 @@ document.addEventListener('click',function(e){
     case 'qrremove':requireAdmin(function(){S.qr=null;save();render();toast('QR removed');});break;
     case 'chpw':changePassword();break;
     case 'backup':doBackup();break;
+    case 'syncnow':syncNow(true);break;
+    case 'syncsetup':syncSetup();break;
     case 'restore':requireAdmin(function(){$('#fileRestore').value='';$('#fileRestore').click();});break;
     case 'resetall':resetAll();break;
   }
